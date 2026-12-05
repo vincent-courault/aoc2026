@@ -4,15 +4,21 @@ import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 import java.net.URISyntaxException;
-import java.util.*;
-import java.util.stream.IntStream;
-import java.util.stream.Stream;
+import java.util.ArrayDeque;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Queue;
+import java.util.Set;
 
 import static java.lang.Integer.parseInt;
 import static java.lang.Integer.toOctalString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 public class AdventDay05 extends Commun {
+    private static final int LIMITE_CALCUL = 9999;
+    private static final int LONGUEUR_MAXIMALE = 4;
+    private static final int LONGUEUR_MAX_COMBINAISON = 3;
 
     @Test
     public void etape1_exemple() throws URISyntaxException, IOException {
@@ -39,66 +45,71 @@ public class AdventDay05 extends Commun {
     }
 
     public int traitement(List<String> inputs) {
-        int resultat;
-        List<String> boutons = Arrays.stream(inputs.getFirst().split(" ")).toList();
-        Set<Integer> valeurs = new HashSet<>();
-
-        List<List<String>> combinaisons = listesJusquaKElements(boutons, 3).toList();
-        for (List<String> combinaison : combinaisons) {
-            valeurs.add(calcule(combinaison, "0"));
-        }
-        resultat = valeurs.stream().mapToInt(valeur -> valeur).sum();
+        List<String> boutons = lireBoutons(inputs);
+        int resultat = valeursAtteignables(boutons, LONGUEUR_MAX_COMBINAISON).stream()
+                .mapToInt(Integer::intValue)
+                .sum();
 
         System.out.println(this.getClass().getSimpleName() + " " + name + " : " + resultat);
         return resultat;
     }
 
     public int traitementEtape2(List<String> inputs) {
-        int resultat;
-        List<String> boutons = Arrays.stream(inputs.getFirst().split(" ")).toList();
-        Set<Integer> valeurs = new HashSet<>(List.of(0));
-        Set<Integer> valeursNouvelles = new HashSet<>(valeurs);
-
-        while (!valeursNouvelles.isEmpty()) {
-            Set<Integer> valeursObtenues = new HashSet<>(valeurs);
-            for (int valeur : valeursNouvelles) {
-                for (String combinaison : boutons) {
-                    valeursObtenues.add(calcule(List.of(combinaison), String.valueOf(valeur)));
-                }
-            }
-            valeursNouvelles = new HashSet<>();
-            for (int valeur : valeursObtenues) {
-                if (!valeurs.contains(valeur)) {
-                    valeursNouvelles.add(valeur);
-                }
-            }
-            valeurs.addAll(valeursObtenues);
-        }
-
-        resultat = valeurs.stream().mapToInt(valeur -> valeur).sum();
+        List<String> boutons = lireBoutons(inputs);
+        int resultat = valeursAtteignables(boutons).stream().mapToInt(Integer::intValue).sum();
 
         System.out.println(this.getClass().getSimpleName() + " " + name + " : " + resultat);
         return resultat;
     }
 
-    private Integer calcule(List<String> combinaison, String valeur) {
+    private Set<Integer> valeursAtteignables(List<String> boutons) {
+        return valeursAtteignables(boutons, Integer.MAX_VALUE);
+    }
 
+    private Set<Integer> valeursAtteignables(List<String> boutons, int iterationsMax) {
+        Set<Integer> valeurs = new HashSet<>();
+        Queue<Integer> aExplorer = new ArrayDeque<>();
+        valeurs.add(0);
+        aExplorer.add(0);
+
+        for (int iteration = 0; iteration < iterationsMax && !aExplorer.isEmpty(); iteration++) {
+            int valeursDansCeNiveau = aExplorer.size();
+            for (int index = 0; index < valeursDansCeNiveau; index++) {
+                int valeur = aExplorer.remove();
+                for (String bouton : boutons) {
+                    int valeurObtenue = calcule(List.of(bouton), valeur);
+                    if (valeurs.add(valeurObtenue)) {
+                        aExplorer.add(valeurObtenue);
+                    }
+                }
+            }
+        }
+
+        return valeurs;
+    }
+
+    private List<String> lireBoutons(List<String> inputs) {
+        return Arrays.asList(inputs.getFirst().split(" "));
+    }
+
+    private int calcule(List<String> combinaison, int valeurInitiale) {
+        String valeur = String.valueOf(valeurInitiale);
         for (String bouton : combinaison) {
             if (bouton.contains("*")) {
                 int calcul = parseInt(valeur) * parseInt(bouton.substring(2, 3));
-                if (calcul < 9999) {
+                if (calcul < LIMITE_CALCUL) {
                     valeur = String.valueOf(calcul);
                 }
             } else if (bouton.contains("/")) {
                 int calcul = parseInt(valeur) / parseInt(bouton.substring(2, 3));
-                if (calcul < 9999) {
+                if (calcul < LIMITE_CALCUL) {
                     valeur = String.valueOf(calcul);
                 }
             } else if (bouton.contains("->")) {
                 valeur = valeur.replace(bouton.charAt(1), bouton.charAt(4));
 
             } else if (bouton.contains("oct")) {
-                if (Integer.parseInt(toOctalString(parseInt(valeur))) < 9999) {
+                if (parseInt(toOctalString(parseInt(valeur))) < LIMITE_CALCUL) {
                     valeur = toOctalString(parseInt(valeur));
                 }
 
@@ -108,7 +119,7 @@ public class AdventDay05 extends Commun {
                     valeur = "0";
                 }
             } else {
-                if (valeur.length() < 4) {
+                if (valeur.length() < LONGUEUR_MAXIMALE) {
                     valeur = valeur + bouton.charAt(1);
                 }
             }
@@ -116,15 +127,4 @@ public class AdventDay05 extends Commun {
         return parseInt(valeur);
     }
 
-    public <T> Stream<List<T>> listesJusquaKElements(List<T> items, int kMax) {
-        int n = items.size();
-        return IntStream.rangeClosed(1, kMax).boxed().flatMap(len ->
-                IntStream.range(0, (int) Math.pow(n, len)).mapToObj(code -> {
-                    List<T> l = new ArrayList<>(len);
-                    for (int p = 0, c = code; p < len; p++, c /= n) {
-                        l.add(items.get(c % n));
-                    }
-                    return List.copyOf(l);
-                }));
-    }
 }
