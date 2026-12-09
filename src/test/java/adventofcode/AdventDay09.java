@@ -241,6 +241,7 @@ public class AdventDay09 extends Commun {
         }
 
         SearchWorkspace workspace = new SearchWorkspace(cellCount);
+        initializeArcs(domains, neighbors, workspace.arcs);
         if (!search(domains, neighbors, activeCells, workspace)) {
             return false;
         }
@@ -254,8 +255,10 @@ public class AdventDay09 extends Commun {
     }
 
     private boolean search(byte[] domains, int[] neighbors, int activeCells, SearchWorkspace workspace) {
-        if (!propagate(domains, neighbors, workspace.arcs)
+        int entryMark = workspace.trailSize;
+        if (!propagate(domains, neighbors, workspace)
                 || !canConnectAll(domains, neighbors, activeCells, workspace)) {
+            workspace.rollback(domains, entryMark);
             return false;
         }
 
@@ -277,17 +280,19 @@ public class AdventDay09 extends Commun {
             if ((domain & candidateBit) == 0) {
                 continue;
             }
-            byte[] nextDomains = domains.clone();
-            nextDomains[branchPosition] = (byte) candidateBit;
-            if (search(nextDomains, neighbors, activeCells, workspace)) {
-                System.arraycopy(nextDomains, 0, domains, 0, domains.length);
+            int branchMark = workspace.trailSize;
+            workspace.setDomain(domains, branchPosition, (byte) candidateBit);
+            addNeighborArcs(branchPosition, domains, neighbors, workspace.arcs);
+            if (search(domains, neighbors, activeCells, workspace)) {
                 return true;
             }
+            workspace.rollback(domains, branchMark);
         }
+        workspace.rollback(domains, entryMark);
         return false;
     }
 
-    private boolean propagate(byte[] domains, int[] neighbors, IntQueue arcs) {
+    private void initializeArcs(byte[] domains, int[] neighbors, IntQueue arcs) {
         arcs.clear();
         for (int position = 0; position < domains.length; position++) {
             if (domains[position] == 0) {
@@ -300,7 +305,20 @@ public class AdventDay09 extends Commun {
                 }
             }
         }
+    }
 
+    private void addNeighborArcs(int position, byte[] domains, int[] neighbors, IntQueue arcs) {
+        int neighborOffset = position * GRID_DIRECTIONS.length;
+        for (int direction = 0; direction < GRID_DIRECTIONS.length; direction++) {
+            int neighbor = neighbors[neighborOffset + direction];
+            if (neighbor >= 0 && domains[neighbor] != 0) {
+                arcs.add(neighbor * GRID_DIRECTIONS.length + OPPOSITE_DIRECTION_INDEX[direction]);
+            }
+        }
+    }
+
+    private boolean propagate(byte[] domains, int[] neighbors, SearchWorkspace workspace) {
+        IntQueue arcs = workspace.arcs;
         while (!arcs.isEmpty()) {
             int arc = arcs.remove();
             int position = arc / GRID_DIRECTIONS.length;
@@ -315,9 +333,10 @@ public class AdventDay09 extends Commun {
                 continue;
             }
             if (revisedDomain == 0) {
+                arcs.clear();
                 return false;
             }
-            domains[position] = (byte) revisedDomain;
+            workspace.setDomain(domains, position, (byte) revisedDomain);
             for (int otherDirection = 0; otherDirection < GRID_DIRECTIONS.length; otherDirection++) {
                 if (otherDirection == direction) {
                     continue;
@@ -378,12 +397,35 @@ public class AdventDay09 extends Commun {
         final IntQueue arcs;
         final int[] visited;
         final int[] positions;
+        private int[] trailPositions;
+        private byte[] previousDomains;
+        int trailSize;
         int visitGeneration;
 
         SearchWorkspace(int cellCount) {
             arcs = new IntQueue(cellCount * GRID_DIRECTIONS.length);
             visited = new int[cellCount];
             positions = new int[cellCount];
+            trailPositions = new int[Math.max(16, cellCount * 4)];
+            previousDomains = new byte[trailPositions.length];
+        }
+
+        void setDomain(byte[] domains, int position, byte domain) {
+            if (trailSize == trailPositions.length) {
+                trailPositions = Arrays.copyOf(trailPositions, trailPositions.length * 2);
+                previousDomains = Arrays.copyOf(previousDomains, previousDomains.length * 2);
+            }
+            trailPositions[trailSize] = position;
+            previousDomains[trailSize] = domains[position];
+            trailSize++;
+            domains[position] = domain;
+        }
+
+        void rollback(byte[] domains, int mark) {
+            while (trailSize > mark) {
+                int change = --trailSize;
+                domains[trailPositions[change]] = previousDomains[change];
+            }
         }
     }
 
