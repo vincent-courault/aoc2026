@@ -196,6 +196,7 @@ public class AdventDay09 extends Commun {
         int[] neighbors = new int[cellCount * GRID_DIRECTIONS.length];
         byte[] domains = new byte[cellCount];
         int activeCells = 0;
+        int firstActiveCell = -1;
         for (int position = 0; position < domains.length; position++) {
             int row = position / cols;
             int col = position % cols;
@@ -212,6 +213,9 @@ public class AdventDay09 extends Commun {
                 continue;
             }
             activeCells++;
+            if (firstActiveCell < 0) {
+                firstActiveCell = position;
+            }
             Connector connector = connectors.get(symbol);
             if (connector == null || connector.time == 0 && symbol != '.') {
                 throw new IllegalArgumentException("Connecteur inconnu dans la grille : " + symbol);
@@ -242,7 +246,7 @@ public class AdventDay09 extends Commun {
 
         SearchWorkspace workspace = new SearchWorkspace(cellCount);
         initializeArcs(domains, neighbors, workspace.arcs);
-        if (!search(domains, neighbors, activeCells, workspace)) {
+        if (!search(domains, neighbors, activeCells, 0, firstActiveCell, workspace)) {
             return false;
         }
         for (int position = 0; position < domains.length; position++) {
@@ -254,16 +258,17 @@ public class AdventDay09 extends Commun {
         return true;
     }
 
-    private boolean search(byte[] domains, int[] neighbors, int activeCells, SearchWorkspace workspace) {
+    private boolean search(byte[] domains, int[] neighbors, int activeCells, int firstBranchPosition,
+                           int connectivityStart, SearchWorkspace workspace) {
         int entryMark = workspace.trailSize;
         if (!propagate(domains, neighbors, workspace)
-                || !canConnectAll(domains, neighbors, activeCells, workspace)) {
+                || !canConnectAll(domains, neighbors, activeCells, connectivityStart, workspace)) {
             workspace.rollback(domains, entryMark);
             return false;
         }
 
         int branchPosition = -1;
-        for (int position = 0; position < domains.length; position++) {
+        for (int position = firstBranchPosition; position < domains.length; position++) {
             int domainSize = Integer.bitCount(Byte.toUnsignedInt(domains[position]));
             if (domainSize > 1) {
                 branchPosition = position;
@@ -283,7 +288,7 @@ public class AdventDay09 extends Commun {
             int branchMark = workspace.trailSize;
             workspace.setDomain(domains, branchPosition, (byte) candidateBit);
             addNeighborArcs(branchPosition, domains, neighbors, workspace.arcs);
-            if (search(domains, neighbors, activeCells, workspace)) {
+            if (search(domains, neighbors, activeCells, branchPosition + 1, connectivityStart, workspace)) {
                 return true;
             }
             workspace.rollback(domains, branchMark);
@@ -350,14 +355,8 @@ public class AdventDay09 extends Commun {
         return true;
     }
 
-    private boolean canConnectAll(byte[] domains, int[] neighbors, int activeCells, SearchWorkspace workspace) {
-        int start = -1;
-        for (int position = 0; position < domains.length; position++) {
-            if (domains[position] != 0) {
-                start = position;
-                break;
-            }
-        }
+    private boolean canConnectAll(byte[] domains, int[] neighbors, int activeCells, int start,
+                                  SearchWorkspace workspace) {
         if (start < 0) {
             return activeCells == 0;
         }
